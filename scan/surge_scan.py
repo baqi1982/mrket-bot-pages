@@ -19,6 +19,7 @@ THRESH = 5.0
 OUT = os.path.join(os.path.dirname(__file__), "results")
 os.makedirs(OUT, exist_ok=True)
 log_lines = []
+OHLCV = []
 
 
 def log(msg):
@@ -61,6 +62,11 @@ def episodes(df, win):
         mins = pd.Series(low).rolling(win, min_periods=1).min().to_numpy()
     else:
         mins = pd.Series(low).cummin().to_numpy()
+    close = df["Close"].to_numpy(dtype=float)
+    opn = df["Open"].replace(0, np.nan).to_numpy(dtype=float)
+    prev = np.r_[np.nan, close[:-1]]
+    # 가격제한폭(±30%)을 넘는 일간 변동 = 감자·병합 미반영 또는 재상장 의심
+    jump = (np.abs(close / prev - 1) > 0.31) | (np.abs(opn / prev - 1) > 0.31)
     ratio = high / mins
     used = np.zeros(n, dtype=bool)
     out = []
@@ -79,6 +85,8 @@ def episodes(df, win):
             high_date=idx[t].date(), high=high[t],
             ratio=round(high[t] / low[lo_i], 2),
             tdays=t - lo_i,
+            suspect_days=int(np.nansum(jump[lo_i + 1:t + 1])),
+            lo_i=lo_i, hi_i=t,
         ))
         # 같은 랠리 중복 방지: 저점~고점 앞뒤 120거래일 마스킹
         used[max(0, lo_i - 120):min(n, t + 120)] = True
@@ -105,8 +113,13 @@ def scan_one(row):
     ea = episodes(df, None)
     base = dict(code=code, name=row.Name, market=row.MarketName, last_close=last,
                 first_date=df.index[0].date())
-    r6 = [dict(base, **e, now_vs_high=round(last / e["high"] - 1, 3)) for e in e6]
-    ra = [dict(base, **e, now_vs_high=round(last / e["high"] - 1, 3)) for e in ea]
+    for e in e6:  # 패턴 분석용: 저점 250거래일 전 ~ 고점 60거래일 후 일봉 저장
+        seg = df.iloc[max(0, e["lo_i"] - 250):e["hi_i"] + 61].copy()
+        seg["code"] = code; seg["episode_high_date"] = e["high_date"]
+        OHLCV.append(seg.reset_index())
+    strip = lambda e: {k: v for k, v in e.items() if k not in ("lo_i", "hi_i")}
+    r6 = [dict(base, **strip(e), now_vs_high=round(last / e["high"] - 1, 3)) for e in e6]
+    ra = [dict(base, **strip(e), now_vs_high=round(last / e["high"] - 1, 3)) for e in ea]
     return code, r6, ra, "ok"
 
 
@@ -137,6 +150,8 @@ def main():
         os.path.join(OUT, "surge_6m.csv"), index=False, encoding="utf-8-sig")
     pd.DataFrame(rowsa).sort_values("ratio", ascending=False).to_csv(
         os.path.join(OUT, "surge_any.csv"), index=False, encoding="utf-8-sig")
+    pd.concat(OHLCV).to_csv(os.path.join(OUT, "ohlcv_6m_episodes.csv.gz"), index=False,
+                            compression="gzip")
     with open(os.path.join(OUT, "scan_log.txt"), "w") as fp:
         fp.write("\n".join(log_lines))
 
