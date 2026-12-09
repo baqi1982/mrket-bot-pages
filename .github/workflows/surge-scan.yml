@@ -1,0 +1,29 @@
+name: surge-scan (10y 5x)
+
+on:
+  push:
+    branches: [surge-scan]
+    paths: ["scan/surge_scan.py", ".github/workflows/surge-scan.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install finance-datareader pandas numpy
+      - run: python scan/surge_scan.py
+      - name: commit results
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add scan/results
+          git commit -m "surge scan results" || echo "nothing to commit"
+          git push
