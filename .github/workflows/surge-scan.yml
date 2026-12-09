@@ -26,4 +26,5 @@ jobs:
           git config user.email "github-actions@users.noreply.github.com"
           git add scan/results
           git commit -m "surge scan results" || echo "nothing to commit"
+          git pull --rebase -X theirs || true
           git push

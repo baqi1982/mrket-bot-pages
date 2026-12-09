@@ -89,7 +89,7 @@ def episodes(df, win):
             lo_i=lo_i, hi_i=t,
         ))
         # 같은 랠리 중복 방지: 저점~고점 앞뒤 120거래일 마스킹
-        used[max(0, lo_i - 120):min(n, t + 120)] = True
+        used[max(0, lo_i - 120):min(n, t + (win or 120))] = True
         if not win:
             break
     return out
