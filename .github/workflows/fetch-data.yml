@@ -1,0 +1,23 @@
+name: fetch-data (10y daily all stocks)
+on:
+  push:
+    branches: [surge-scan]
+    paths: ["scan/fetch_all.py", ".github/workflows/fetch-data.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install finance-datareader pandas pyarrow
+      - run: python scan/fetch_all.py
+      - name: publish release
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release delete data-latest -y --cleanup-tag || true
+          gh release create data-latest data/ohlcv.parquet data/listing.csv --title "daily data" --notes "10y daily OHLCV" --target surge-scan
