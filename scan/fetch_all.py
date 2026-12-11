@@ -15,8 +15,17 @@ for mk in ("KOSPI", "KOSDAQ"):
             df = fdr.StockListing(mk); df["Mkt"] = mk; frames.append(df); print("listing", mk, len(df), list(df.columns)[:6]); break
         except Exception as e:
             print("listing fail", mk, repr(e)); time.sleep(10)
-if not frames:
-    df = fdr.StockListing("KRX"); df["Mkt"] = df.get("Market", ""); frames.append(df)
+if not frames:  # KRX 기준일 캐시가 아직 없으면 최근 날짜 캐시로 대체
+    for back in range(0, 10):
+        dt = (END - timedelta(days=back)).strftime("%Y-%m-%d")
+        url = f"https://raw.githubusercontent.com/FinanceData/fdr_krx_data_cache/refs/heads/master/data/listing/krx/{dt}.csv"
+        try:
+            df = pd.read_csv(url, dtype={"Code": str, "MarketId": str})
+            df = df[df.MarketId.isin(["STK", "KSQ"])].copy()
+            df["Mkt"] = df.MarketId.map({"STK": "KOSPI", "KSQ": "KOSDAQ"})
+            frames.append(df); print("listing cache", dt, len(df)); break
+        except Exception as e:
+            print("cache miss", dt, repr(e)[:80])
 lst = pd.concat(frames)
 lst = lst.rename(columns={"Symbol": "Code"}) if "Code" not in lst.columns else lst
 lst["Code"] = lst["Code"].astype(str).str.zfill(6)
