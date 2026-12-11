@@ -10,7 +10,13 @@ OUT = "data"; os.makedirs(OUT, exist_ok=True)
 
 frames = []
 for mk in ("KOSPI", "KOSDAQ"):
-    df = fdr.StockListing(mk); df["Mkt"] = mk; frames.append(df)
+    for a in range(5):
+        try:
+            df = fdr.StockListing(mk); df["Mkt"] = mk; frames.append(df); print("listing", mk, len(df), list(df.columns)[:6]); break
+        except Exception as e:
+            print("listing fail", mk, repr(e)); time.sleep(10)
+if not frames:
+    df = fdr.StockListing("KRX"); df["Mkt"] = df.get("Market", ""); frames.append(df)
 lst = pd.concat(frames)
 lst = lst.rename(columns={"Symbol": "Code"}) if "Code" not in lst.columns else lst
 lst["Code"] = lst["Code"].astype(str).str.zfill(6)
